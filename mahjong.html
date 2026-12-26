@@ -1550,7 +1550,7 @@ button.danger{background:linear-gradient(#8a4940,#61332e);border-color:#d99482}
         fans.splice(fans.findIndex(f=>f[0]==="自摸"),1);add("不求人",4);
       }
       if(openMelds.length===4&&source!=="self")add("全求人",6);
-      if(winTile!==null&&ctx.visibleCounts&&ctx.visibleCounts[winTile]>=4)add("和绝张",4);
+      if(winTile!==null&&ctx.visibleCounts&&ctx.visibleCounts[winTile]>=3)add("和绝张",4); // visibleCounts counts OTHER copies of the winning tile
       // 边张/嵌张/单钓将：和牌张在拆分中的位置
       if(decomp&&winTile!==null&&source!=="robkong"){
         if(decomp.pair===winTile)add("单钓将",1);
@@ -1788,6 +1788,13 @@ button.danger{background:linear-gradient(#8a4940,#61332e);border-color:#d99482}
       state.players.forEach(pl=>{pl.discards.forEach(t=>{if(t<34)visible[t]++});
         pl.melds.forEach(m=>m.tiles.forEach(t=>{if(t<34)visible[t]++}));});
       player.hand.forEach(t=>{if(t<34)visible[t]++});
+      // Normalize for 和绝张: visible must count only OTHER copies of the
+      // winning tile, not the winning tile itself. At claim time the winning
+      // discard is still in a river; at settlement it is in the winner's
+      // hand (lastDrawn). Without this, claim-time scoring could count
+      // 和绝张 +4 and allow a win that settlement then scores below 8 fan.
+      const winT=extraTile!==undefined?extraTile:player.lastDrawn;
+      if(winT!==null&&winT!==undefined&&winT<34&&visible[winT]>0)visible[winT]--;
       const r=mcrScore(player,source,extraTile,{seat,dealer:state.dealer,roundWind:roundWindOf(state.handNo),
         wallRemaining:state.wall.length,gangReplacement:!!state.gangReplacement,
         visibleCounts:visible,lastDrawn:player.lastDrawn});
