@@ -1813,7 +1813,7 @@ button.danger{background:linear-gradient(#8a4940,#61332e);border-color:#d99482}
         wallRemaining:state.wall.length,gangReplacement:!!state.gangReplacement,
         visibleCounts:visible,lastDrawn:player.lastDrawn});
       if(!r)return {value:0,label:"牌型未成",flowers:player.flowers.length,legal:false};
-      if(!r.legal)return {value:r.value,label:`不满足国标 8 番门槛（不含花 ${r.fanTotal} 番；${r.label}）`,flowers:r.flowers,legal:false,fanTotal:r.fanTotal};
+      if(!r.legal)return {value:r.value,label:`不满足国标 8 番门槛（算门槛的番数 ${r.fanTotal} 番，花牌另加不算门槛；${r.label}）`,flowers:r.flowers,legal:false,fanTotal:r.fanTotal};
       return {value:r.value,label:r.label,flowers:r.flowers,legal:true,fanTotal:r.fanTotal};
     } else if(state.mode==="tianjin"){
       const wild=state.wildTiles||[];
