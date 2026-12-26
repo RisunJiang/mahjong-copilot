@@ -887,6 +887,7 @@ button.danger{background:linear-gradient(#8a4940,#61332e);border-color:#d99482}
   }
   function getClaims(seat,tile,fromSeat) {
     const p=state.players[seat], c=countsOf(p.hand), options=[];
+    if(p.minglou)return options; // 明搂亮牌后只许自摸，不能吃碰杠点和
     if(state.mode!=="tianjin"&&!p.minglou&&canWinWithTile(p,tile,state.mode)&&
       (state.mode!=="mcr"||scoreHand(p,"discard",tile).legal))options.push("胡");
     if(c[tile]>=3)options.push("杠");
@@ -1067,8 +1068,10 @@ button.danger{background:linear-gradient(#8a4940,#61332e);border-color:#d99482}
     const eligible=[];
     if(state.mode!=="tianjin"){
       for(let distance=1;distance<=3;distance++){
-        const other=(seat+distance)%4;
-        if(scoreHand(state.players[other],"robkong",tile).legal)
+        const other=(seat+distance)%4,op=state.players[other];
+        // 抢杠先查牌型（含济南258将）与明搂，再查国标8番；济南 scoreHand 的 legal 是写死的，不能单独靠它
+        if(!op.minglou&&canWinWithTile(op,tile,state.mode)&&
+          (state.mode!=="mcr"||scoreHand(op,"robkong",tile).legal))
           eligible.push({seat:other,distance,options:["胡"]});
       }
     }
@@ -1216,7 +1219,7 @@ button.danger{background:linear-gradient(#8a4940,#61332e);border-color:#d99482}
     }
     const counts=countsOf(tiles);
     let best=shantenStandard(counts,meldCount,mode);
-    if(meldCount===0&&tiles.length+wilds>=13){
+    if(mode==="mcr"&&meldCount===0&&tiles.length+wilds>=13){ // 七对只有国标算，济南/天津不算
       const pairs=counts.filter(n=>n>=2).length;
       const unique=counts.filter(n=>n>0).length;
       best=Math.min(best,6-pairs+Math.max(0,7-unique));
@@ -1304,6 +1307,7 @@ button.danger{background:linear-gradient(#8a4940,#61332e);border-color:#d99482}
   }
   function humanDraw(){
     if(paused||!humanControlled()||state.phase!=="playing"||state.turn!==0||!state.needsDraw)return;
+    if(state.mode==="jinan"&&state.wall.length<=12){finishDraw();return;} // 济南剩12张荒庄，真人摸牌与AI同一口径
     if(!drawTile(0)){finishDraw();return;}
     state.needsDraw=false;
     addChat(0,"操作",drawnText(0));
@@ -1323,13 +1327,17 @@ button.danger{background:linear-gradient(#8a4940,#61332e);border-color:#d99482}
     if(action==="打出"&&state.selected>=0){humanDiscard(state.selected);return;}
     if(action==="暗杠"){
       const t=p.hand.find(x=>p.hand.filter(y=>y===x).length===4);
-      if(t!==undefined){selfKan(0,t);state.phase="playing";refreshControls();if(!drawTile(0)){finishDraw();return;}state.needsDraw=false;if(legalWin(p,"self")){state.phase="selfwin";refreshControls();}else refreshControls();}
+      if(t!==undefined){selfKan(0,t);state.phase="playing";refreshControls();if(state.mode==="jinan"&&state.wall.length<=12){finishDraw();return;}if(!drawTile(0)){finishDraw();return;}state.needsDraw=false;if(legalWin(p,"self")){state.phase="selfwin";refreshControls();}else refreshControls();}
       return;
     }
     if(action==="放弃")resolveClaims(null);
   }
   function finishHand(winner,source,fromSeat,tile) {
     if(!state||state.phase==="settlement")return;
+    // 先计分再把和牌张推进手牌：判定与结算用同一个 scoreHand(player,source,tile)，
+    // 否则结算时 winTile 丢失，单钓将/边张/和绝张等番会消失、暗刻数反向变化
+    const breakdown=scoreHand(state.players[winner],source,
+      (source==="discard"||source==="robkong")?tile:undefined);
     if((source==="discard"||source==="robkong")&&tile!==undefined){
       state.players[winner].hand.push(tile);
       if(source==="discard"){
@@ -1339,7 +1347,6 @@ button.danger{background:linear-gradient(#8a4940,#61332e);border-color:#d99482}
     }
     state.phase="settlement";state.players[winner].won=true;
     state.lastWin={winner,source,fromSeat,tile};
-    const breakdown=scoreHand(state.players[winner],source);
     const transfers=[];
     if(state.mode==="mcr"){
       const F=breakdown.value;
@@ -1803,12 +1810,14 @@ button.danger{background:linear-gradient(#8a4940,#61332e);border-color:#d99482}
         pl.melds.forEach(m=>m.tiles.forEach(t=>{if(t<34)visible[t]++}));});
       player.hand.forEach(t=>{if(t<34)visible[t]++});
       // Normalize for 和绝张: visible must count only OTHER copies of the
-      // winning tile, not the winning tile itself. At claim time the winning
-      // discard is still in a river; at settlement it is in the winner's
-      // hand (lastDrawn). Without this, claim-time scoring could count
-      // 和绝张 +4 and allow a win that settlement then scores below 8 fan.
+      // winning tile, not the winning tile itself. Self-draw: the tile is in
+      // the winner's hand (counted above). Discard: it is still in a river
+      // (counted). Rob-kong: it is still in the kong player's hand, which
+      // visible does not count, so no subtraction there. finishHand scores
+      // before pushing the tile into the winner's hand, so claim-time and
+      // settlement see the identical state.
       const winT=extraTile!==undefined?extraTile:player.lastDrawn;
-      if(winT!==null&&winT!==undefined&&winT<34&&visible[winT]>0)visible[winT]--;
+      if(source!=="robkong"&&winT!==null&&winT!==undefined&&winT<34&&visible[winT]>0)visible[winT]--;
       const r=mcrScore(player,source,extraTile,{seat,dealer:state.dealer,roundWind:roundWindOf(state.handNo),
         wallRemaining:state.wall.length,gangReplacement:!!state.gangReplacement,
         visibleCounts:visible,lastDrawn:player.lastDrawn});
@@ -2078,7 +2087,9 @@ button.danger{background:linear-gradient(#8a4940,#61332e);border-color:#d99482}
   function fanEstimate(seat){
     const p=state.players[seat];
     const full=seat===0||godView;
-    const key=[state.mode,state.handNo,seat,full?1:0,p.hand.join(","),p.melds.map(m=>m.type+m.tiles.join(".")).join(";"),p.flowers.length].join("|");
+    const key=[state.mode,state.handNo,seat,full?1:0,p.hand.join(","),p.melds.map(m=>m.type+m.tiles.join(".")).join(";"),p.flowers.length,
+      state.wall.length,state.gangReplacement?1:0,p.lastDrawn,
+      state.players.map(pl=>pl.discards.join(".")).join(";")].join("|");
     if(fanCache.key===key)return fanCache.val;
     let val;
     if(state.mode==="mcr"){
@@ -2088,8 +2099,9 @@ button.danger{background:linear-gradient(#8a4940,#61332e);border-color:#d99482}
         state.players.forEach(pl=>{pl.discards.forEach(t=>{if(t<34)visible[t]++});
           pl.melds.forEach(m=>m.tiles.forEach(t=>{if(t<34)visible[t]++}));});
         p.hand.forEach(t=>{if(t<34)visible[t]++});
+        if(p.lastDrawn!==null&&p.lastDrawn!==undefined&&p.lastDrawn<34&&visible[p.lastDrawn]>0)visible[p.lastDrawn]--; // 和绝张只数另外露面的张数，与 scoreHand 同口径
         const r=mcrScore(p,"self",undefined,{seat,dealer:state.dealer,roundWind:roundWindOf(state.handNo),
-          wallRemaining:state.wall.length,visibleCounts:visible,lastDrawn:p.lastDrawn});
+          wallRemaining:state.wall.length,gangReplacement:!!state.gangReplacement,visibleCounts:visible,lastDrawn:p.lastDrawn});
         if(r&&r.legal)exact=r.fanTotal+r.flowers;
       }
       if(exact!==null)val={label:"番",n:exact};
@@ -2135,10 +2147,7 @@ button.danger{background:linear-gradient(#8a4940,#61332e);border-color:#d99482}
         if(m.type==="明杠")n+=honor?2:1;
         if(m.type==="暗杠")n+=honor?3:2;
       });
-      if(full){
-        const c=countsOf(p.hand.filter(t=>t<34));
-        for(let t=27;t<34;t++)if(c[t]>=3)n+=1;
-      }
+      // 济南结算只算副露风箭碰/杠的花，手牌暗刻不算，估花与结算同口径
       val={label:full?"估花":"明花",n};
     }
     fanCache={key,val};
