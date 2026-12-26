@@ -649,11 +649,25 @@ button.danger{background:linear-gradient(#8a4940,#61332e);border-color:#d99482}
     g.fillStyle="#d9d2b2";g.beginPath();g.arc(29.5,36.5,2.1,0,Math.PI*2);g.fill();
     return c;
   }
+  function randomBelow(n){
+    // Uniform integer in [0,n) from the browser crypto RNG, with rejection
+    // sampling so no value is favoured (plain % would bias small values).
+    const buf=new Uint32Array(1),limit=Math.floor(4294967296/n)*n;
+    do{crypto.getRandomValues(buf);}while(buf[0]>=limit);
+    return buf[0]%n;
+  }
   function buildWall(mode) {
     const wall=[];
     for(let id=0;id<34;id++)for(let n=0;n<4;n++)wall.push(id);
     if(mode!=="tianjin")for(let id=34;id<42;id++)wall.push(id);
-    for(let i=wall.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[wall[i],wall[j]]=[wall[j],wall[i]];}
+    // Fisher-Yates shuffle: every ordering equally likely.
+    for(let i=wall.length-1;i>0;i--){const j=randomBelow(i+1);[wall[i],wall[j]]=[wall[j],wall[i]];}
+    // Audit: exact tile counts, nothing missing, nothing extra.
+    const counts=Array(42).fill(0);wall.forEach(t=>counts[t]++);
+    const ok=wall.length===(mode==="tianjin"?136:144)&&
+      counts.slice(0,34).every(c=>c===4)&&
+      counts.slice(34).every(c=>c===(mode==="tianjin"?0:1));
+    if(!ok)throw new Error("牌墙张数不对，已停止发牌");
     return wall;
   }
   function newPlayer(seat) {
