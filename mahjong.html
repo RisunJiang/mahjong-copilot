@@ -2485,7 +2485,7 @@ button.danger{background:linear-gradient(#8a4940,#61332e);border-color:#d99482}
       const r=state.handRects||[];
       const i=r.findIndex(x=>p.x>=x.x&&p.x<=x.x+x.w&&p.y>=x.y&&p.y<=x.y+x.h);
       if(i>=0){state.selected=i;refreshControls();return;}
-      if(state.selected>=0&&p.y>620)humanDiscard(state.selected);
+      if(state.selected>=0){state.selected=-1;refreshControls();}
     }
   });
   function fitCanvas(){
